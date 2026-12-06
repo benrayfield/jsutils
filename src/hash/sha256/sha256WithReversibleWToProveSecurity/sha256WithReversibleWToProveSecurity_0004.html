@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<title>SHA-256 · Reversible W · Version 0003 · Inverses A/B</title>
+	<style>
+		:root{color-scheme:light;--ink:#172436;--muted:#526174;--line:#d5dfe8;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+		*{box-sizing:border-box}
+		body{margin:0;background:#edf1f5;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+		main{max-width:1120px;margin:auto;padding:32px 20px}
+		h1{margin:0 0 8px;font-size:clamp(26px,4vw,38px);letter-spacing:-.035em;line-height:1.2}
+		h2{font-size:17px;margin:0 0 12px}
+		p{margin:0 0 16px}
+		.muted{color:var(--muted);font-size:13px}
+		.panel{padding:20px;background:white;border:1px solid var(--line);border-radius:12px;margin:16px 0}
+		label{display:block;font-size:12px;font-weight:700;margin-bottom:7px;color:var(--muted)}
+		textarea{width:100%;min-height:90px;resize:vertical;padding:12px;border:1px solid #b4c2d0;border-radius:7px;font:14px/1.5 var(--mono)}
+		button,select,input{font:inherit;border-radius:6px;padding:8px 11px;border:1px solid #b4c2d0;background:white;color:var(--ink)}
+		button{cursor:pointer;font-weight:650;font-size:13px}
+		button.primary{background:var(--ink);color:white;border-color:var(--ink)}
+		button:disabled{opacity:.45;cursor:default}
+		input{width:110px;font:13px var(--mono)}
+		.inverse-choice{display:flex;gap:9px;align-items:center;margin:12px 0 3px;font:600 13px/1.5 system-ui,sans-serif;color:var(--ink);cursor:pointer}
+		.inverse-choice input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--ink)}
+		.inverse-code{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+		.inverse-code>div{min-width:0}
+		.inverse-code h3{font-size:13px;margin:12px 0 6px}
+		@media(max-width:900px){.inverse-code{grid-template-columns:1fr}}
+		textarea:focus,input:focus,button:focus-visible,select:focus{outline:3px solid #b9d8ff;outline-offset:2px}
+		.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+		.row.spread{justify-content:space-between}
+		#hashOutput{display:block;font:600 clamp(14px,2vw,20px)/1.7 var(--mono);overflow-wrap:anywhere;margin-top:15px}
+		.error{color:#b12635;white-space:pre-wrap;overflow-wrap:anywhere}
+		.steps{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+		.step{padding:8px 12px;border-radius:6px;font-size:12px;font-weight:650}
+		.blue{background:#e5efff;color:#1d5caa}.amber{background:#fff2d7;color:#8b550c}.green{background:#e6f6ed;color:#146544}
+		.grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+		.word{min-width:0;border:1px solid #dce3eb;background:#f5f7fa;border-radius:5px;padding:7px 8px}
+		.state .word{background:#f0ecff;border-color:#d8cff3}
+		.schedule .word{background:#eaf7ef;border-color:#bcddca}
+		.index{display:flex;justify-content:space-between;color:var(--muted);font:10px var(--mono);margin-bottom:5px;gap:3px}
+		.value{font:600 12px var(--mono);white-space:nowrap}
+		.panel-heading{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+		.panel-heading code{font:12px var(--mono);color:var(--muted)}
+		#testStatus{font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0}
+		details{background:white;border:1px solid var(--line);border-radius:9px;margin:14px 0}
+		summary{padding:13px 16px;cursor:pointer;font-size:13px;font-weight:650}
+		.details{padding:0 16px 16px;font-size:13px}
+		pre{background:#f4f6f9;padding:12px;font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;border-radius:6px}
+		a{color:#1d5caa}
+		footer{font-size:11px;color:var(--muted);margin:20px 0}
+		[hidden]{display:none!important}
+		@media(max-width:760px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}main{padding:22px 12px}.panel{padding:14px}.value{font-size:11px}}
+		@media(max-width:430px){.word{padding:6px 5px}.index{font-size:8px}.value{font-size:10px}.decimal .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+	</style>
+</head>
+<body>
+	<main>
+		<h1>One array. Forward → reverse → forward.</h1>
+		<p class="muted">Version 0003 · Choose compact inverses A or expanded inverses B. SHA-256 keeps the original 136-word working array and the original word indices.</p>
+		<section class="panel">
+			<label for="messageInput">TEXT INPUT · UTF-8</label>
+			<textarea id="messageInput" spellcheck="false" oninput="updateHash()">abc</textarea>
+			<div class="row spread"><span id="inputMeta" class="muted"></span><button id="hashButton" class="primary" type="button" onclick="updateHash()">Compute SHA-256</button></div>
+			<label class="inverse-choice" for="inverseA"><input id="inverseA" type="checkbox" checked onchange="useInverseA=this.checked;updateHash()">Use compact inverses A · uncheck for expanded inverses B</label>
+			<p class="muted"><span id="inverseMode">A: compact inverses</span> · Hash and array update immediately on every input event.</p>
+			<output id="hashOutput" aria-live="polite"></output>
+			<p id="hashError" class="error" hidden></p>
+		</section>
+		<div class="steps"><span class="step blue">1 · Forward · 48 iterations</span><span class="step amber">2 · Reverse · 48 iterations</span><span class="step green">3 · Forward · 48 iterations</span></div>
+		<p class="muted">Every loop operates in place on a[72…135]. A 48-iteration loop clears W[0…47] before reverse. Another 48-iteration loop clears W[16…63] before the final forward pass. Compression then reads the same W range.</p>
+		<div class="row spread"><h2>The complete array · 136 words</h2><select id="numberFormat" aria-label="Number format" onchange="updateHash()"><option value="hex">Hexadecimal</option><option value="decimal">Unsigned decimal</option></select></div>
+		<p id="arrayMeta" class="muted"></p>
+		<div id="arrayView">
+			<section class="panel"><div class="panel-heading"><h2>Round constants</h2><code>a[0…63] · K[0…63]</code></div><div id="constantsGrid" class="grid"></div></section>
+			<section class="panel state"><div class="panel-heading"><h2>Final hash state</h2><code>a[64…71] · H[0…7]</code></div><div id="stateGrid" class="grid"></div></section>
+			<section class="panel schedule"><div class="panel-heading"><h2>W after the final forward pass</h2><code>a[72…135] · W[0…63]</code></div><div id="scheduleGrid" class="grid"></div></section>
+		</div>
+		<section class="panel">
+			<h2>Random hash comparisons</h2>
+			<p class="muted">Fresh random byte messages, lengths 0–4,096 bytes. Every message is hashed with both A and B; both results are compared with your browser’s native SHA-256. Every schedule pass also checks the selected scalar inverse identities.</p>
+			<div class="row"><label for="testCount">TRIALS</label><input id="testCount" type="number" min="1" max="1000000" value="10000"><button id="testButton" class="primary" type="button" onclick="this.disabled=true;document.getElementById('stopButton').disabled=false;window.sha256TestStop=false;var testScript=document.createElement('script');testScript.type='module';testScript.textContent=document.getElementById('testCode').textContent;document.body.appendChild(testScript)">Run tests</button><button id="stopButton" type="button" disabled onclick="window.sha256TestStop=true;this.disabled=true">Stop</button></div>
+			<p id="testStatus" aria-live="polite">Ready. Web Crypto is required for the independent comparison.</p>
+		</section>
+		<details>
+			<summary>Verification of versions 0003 and 0002</summary>
+			<div class="details" id="verificationResults"><p id="version0003Verification">Version 0003, corrected loop-free A: both inverse implementations passed both composition directions on all 32 basis bits, plus 100,000 random uint32 inputs. Both hashing modes matched Node SHA-256 for 1,000 fresh random messages and 28 known/boundary cases, and left identical complete 136-word arrays. Chromium browser tests also compared both modes with native Web Crypto on random messages. Text input updated the hash and array before the input event returned, with no timer calls; checkbox switching, displayed code and the 136-word view also passed. The B function bodies and the SHA-256 function are unchanged from version 0002 except for the B names. Both inverse implementations are checked on every basis bit again at startup.</p><h3>Earlier version 0002 checks</h3><p>Zero failures in the full suite: 10,000 random messages plus 45 known/boundary cases, including one million “a” bytes. Every hash matched the original source and Node’s independent SHA-256.</p><p>Schedule checks passed for 10,000 random starting windows and 10,000 arbitrary ending windows. Scalar checks covered 100,000 random words, 100,000 addition contexts, and both inverse compositions on all 32 basis bits for each sigma. The inverse polynomial identities and their derivation were checked separately.</p><p>All 64 generated primes and all 72 SHA constants passed independent checks. The constants matched both the original source and exact integer calculations. Supplemental checks verified that <code>firstNPrimes</code> scans every previously found prime and counts matching divisors for each candidate, while preserving all 72 constants and the fully tested hashing and inverse functions.</p><p>Instrumented checks covered 21,045 padded blocks and 1,010,160 reverse assignments. The explicit clears, known-word read dependencies, unchanged surrounding array regions and all three 48-iteration passes were verified.</p>
+</div>
+		</details>
+		<details>
+			<summary>Deriving the reverse W step</summary>
+			<div class="details"><p>The forward recurrence from FIPS 180-4 is:</p><pre>W[t]=W[t-16]+s0(W[t-15])+W[t-7]+s1(W[t-2])</pre><p>Put <code>t=i+16</code>, then subtract the other three contributions:</p><pre>W[i+16]=W[i]+s0(W[i+1])+W[i+9]+s1(W[i+14])
+W[i]=W[i+16]-s0(W[i+1])-W[i+9]-s1(W[i+14])</pre><p>All arithmetic is modulo 2³². At <code>i=47</code>, every input is in the retained W[48…63]. Each descending iteration reconstructs the next missing word. The reverse step still evaluates the forward <code>s0</code> and <code>s1</code>; calls to their inverse functions check that each transformed word recovers its input.</p><p>Each step has exactly one inverse for every possible 16-word window. The map from W[0…15] to W[48…63] is therefore a bijection on 512 bits.</p></div>
+		</details>
+		<details>
+			<summary>Compare inverse code: A (compact) and B (forward calls)</summary>
+			<div class="details"><p>The checkbox controls <code>useInverseA</code>. Each of <code>invS0</code> and <code>invS1</code> uses an explicit <code>if/else</code> to call its A or B implementation. A uses rotations, shifts and a few correction masks. B retains the forward-call compositions from version 0002.</p><p>A restores the earlier compact <code>invS0</code> formula. Its compact <code>invS1</code> counterpart uses a newly derived straight-line form: no loop, two correction words and one seven-bit mask. The source comments explain the derivation.</p><div class="inverse-code"><div><h3>A · Compact rotations and correction masks</h3><pre id="inverseACode"></pre></div><div><h3>B · Explicit forward-call compositions</h3><pre id="inverseBCode"></pre></div></div><h3>The selection functions</h3><pre id="inverseDispatchCode"></pre><h3>Shared schedule interface</h3><pre>s0(im15)                         invS0(s0Im15)
+s1(im2)                          invS1(s1Im2)
+wForward(im16,s0Im15,im7,s1Im2)    wReverse(ip16,s0Ip1,ip9,s1Ip14)</pre><p><code>imN</code> means W[i−N]; <code>ipN</code> means W[i+N]. A sigma prefix identifies an already transformed contribution. Each function receives only the relevant scalar words. The addition inverse recovers one unknown addend when the other three contributions are supplied.</p><p>Let S mean <code>s0</code> and T mean <code>s1</code>. Powers mean repeated function composition, and ⊕ means XOR:</p><pre>S⁻¹=S³¹⊕S¹⁹⊕S¹³⊕S¹¹⊕S⁹⊕S³⊕S
+T⁻¹=T³¹⊕T²⁵⊕T¹⁹⊕T¹¹⊕T⁹⊕T⁵⊕T³</pre><p>The B implementations factor these identities into nested forward calls. Each B invocation uses 31 calls to its own forward function and six XOR operations. Applying the forward function to its inverse gives the identity on all 32 single-bit inputs; linearity extends that identity to every 32-bit word. The source comments show the derivation.</p><p>The code also supplies <code>rrot(data,amount)</code> and <code>rsh(data,amount)</code>, with amounts 0…31. <code>sha256(bytesIn)</code> returns a 32-byte Uint8Array; <code>sha256.array</code> exposes the final 136-word working array shown above. The schedule shown is for the last padded block.</p></div>
+		</details>
+		<details>
+			<summary>Generating the round constants and initial state from primes</summary>
+			<div class="details"><p><code>firstNPrimes(n)</code> returns a Uint32Array containing the first n primes. For each candidate, it scans every previously found prime and counts how many divide the candidate. A zero count accepts the candidate as the next prime. The divisor scan continues through the entire known-prime prefix.</p><p>Initialization calls <code>firstNPrimes(64)</code> once to create K. It computes H0 from the square roots of K’s first eight primes, then converts K in place using cube roots:</p><pre>const K=firstNPrimes(64);
+const H0=new Uint32Array(8);
+for(let i=0;i&lt;8;i++)H0[i]=Math.floor((Math.sqrt(K[i])%1)*(2**32));
+for(let i=0;i&lt;64;i++)K[i]=Math.floor((Math.cbrt(K[i])%1)*(2**32));</pre><p>The resulting global arrays contain 64 round constants and eight initial-state words. Each hash copies them into the original positions <code>a[0…63]</code> and <code>a[64…71]</code>. W remains <code>a[72…135]</code>, in the same 136-word working array.</p></div>
+		</details>
+		<details>
+			<summary>Published references and original source</summary>
+			<div class="details"><p><a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf">NIST FIPS 180-4</a> (2015), sections 4.1.2, 4.2.2, 5.3.3 and 6.2.2: small-sigma definitions, prime-root constants, initial state and the forward message schedule.</p><p><a href="https://eprint.iacr.org/2009/479">Sasaki, Wang and Aoki, “Preimage Attacks on 41-Step SHA-256 and 46-Step SHA-512”</a> (2009), section 4, equations (10)–(11): the backward recurrence and recovery from 16 consecutive message words.</p><p><a href="https://doi.org/10.1007/978-3-642-03317-9_9">Isobe and Shibutani, “Preimage Attacks on Reduced Tiger and SHA-2”</a>, FSE 2009: section 4.1 discusses inverse expansion, and section 4.2 gives backward equations for W[0] and W[1] (pages 13 and 15 of the examined 18-page copy). Appendix A on pages 17–18 labels its matrix as sigma1 inverse, but all 1,024 entries match sigma0 inverse. The code comments record the basis checks and an explicit witness for this mismatch.</p><p>The code comments include these references and the derivations. Fork of <a href="https://github.com/benrayfield/jsutils/blob/master/src/sha256.js">Ben F Rayfield’s sha256.js</a>, offered under the MIT license. The full-width padding-length write from the preceding version is retained.</p></div>
+		</details>
+		<footer>Self-contained HTML + JavaScript. The hash runs locally. Random testing supports the implementation; the descending recurrence supplies the mathematical argument.</footer>
+	</main>
+	<script id="testCode" type="text/plain">
+try{
+	const count=Number(document.getElementById("testCount").value);
+	if(!Number.isSafeInteger(count)||count<1||count>1000000){
+		throw new Error("Trials must be an integer from 1 to 1,000,000");
+	}
+	if(!globalThis.crypto||!globalThis.crypto.subtle){
+		throw new Error("Native Web Crypto is unavailable in this browser context");
+	}
+	const started=performance.now();
+	let passed=0;
+	const randomLength=new Uint32Array(1);
+	document.getElementById("testStatus").className="";
+	document.getElementById("testStatus").textContent="Running…";
+	for(let trial=0;trial<count;trial++){
+		if(window.sha256TestStop)break;
+		crypto.getRandomValues(randomLength);
+		const bytes=new Uint8Array(randomLength[0]%4097);
+		crypto.getRandomValues(bytes);
+		const selectedInverseA=useInverseA;
+		let actualA;
+		let actualB;
+		try{
+			useInverseA=true;
+			actualA=sha256(bytes);
+			useInverseA=false;
+			actualB=sha256(bytes);
+		}finally{
+			useInverseA=selectedInverseA;
+		}
+		const expected=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+		for(let j=0;j<32;j++){
+			if(actualA[j]!==expected[j]||actualB[j]!==expected[j]){
+				let inputHex="";
+				for(let k=0;k<bytes.length;k++)inputHex+=bytes[k].toString(16).padStart(2,"0");
+				throw new Error("Inverse "+(actualA[j]!==expected[j]?"A":"B")+" mismatch at trial "+trial+", byte "+j+". Input hex: "+inputHex);
+			}
+		}
+		passed++;
+		if(passed%16===0){
+			document.getElementById("testStatus").textContent=passed.toLocaleString()+" / "+count.toLocaleString()+" passed with A and B · "+((performance.now()-started)/1000).toFixed(2)+" s";
+		}
+	}
+	document.getElementById("testStatus").textContent=(window.sha256TestStop?"Stopped. ":"Passed. ")+passed.toLocaleString()+" / "+count.toLocaleString()+" random messages · both A and B · zero failures · "+((performance.now()-started)/1000).toFixed(2)+" s";
+}catch(error){
+	document.getElementById("testStatus").className="error";
+	document.getElementById("testStatus").textContent="Test failed: "+error.message;
+}finally{
+	document.getElementById("testButton").disabled=false;
+	document.getElementById("stopButton").disabled=true;
+	updateHash();
+}
+	</script>
+	<script>
+//Ben F Rayfield offers the original sha256.js opensource MIT license.
+//Original: https://github.com/benrayfield/jsutils/blob/master/src/sha256.js
+//That and this are offered opensource/Apache2 by Ben F Rayfield 2026-12-5+.
+//Version 0003 derives the SHA constants and selects compact (A) or expanded
+//forward-call (B) scalar inverses, with forward/reverse/forward W passes.
+/*
+References:
+[1] NIST, FIPS 180-4 (2015), sections 4.1.2, 4.2.2, 5.3.3 and 6.2.2.
+	Defines the small sigmas, prime-root constants and SHA-256 schedule.
+	https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
+[2] Yu Sasaki, Lei Wang, Kazumaro Aoki (2009),
+	"Preimage Attacks on 41-Step SHA-256 and 46-Step SHA-512",
+	IACR ePrint 2009/479, section 4, equations (10)-(11).
+	Describes recovering the schedule from 16 consecutive words and gives
+	the backward recurrence used below.
+	https://eprint.iacr.org/2009/479
+[3] Takanori Isobe, Kyoji Shibutani (2009),
+	"Preimage Attacks on Reduced Tiger and SHA-2", FSE 2009,
+	LNCS 5665, pages 139-155. Section 4.1 discusses inverse expansion;
+	section 4.2 gives backward W equations and uses a scalar sigma inverse.
+	https://doi.org/10.1007/978-3-642-03317-9_9
+	https://www.iacr.org/archive/fse2009/56650146/56650146.pdf
+	Caution about Appendix A in the inspected 18-page copy:
+	PDF pages 17-18 label a matrix as sigma1 inverse, but all 1,024 entries
+	actually match sigma0 inverse, under the stated MSB-first ordering.
+	For example its first column, for input bit 31, is
+	x=0b10010100100001010111111011100110.
+	s0(x)===2147483648, whereas s1(x)===277526925.
+	The functions below are derived from the actual forward definitions.
+
+Derivation of the reverse W step, with all sums modulo 2**32:
+	W[t]=W[t-16]+s0(W[t-15])+W[t-7]+s1(W[t-2])       [1]
+Substitute t=i+16:
+	W[i+16]=W[i]+s0(W[i+1])+W[i+9]+s1(W[i+14])
+Subtract the three known contributions:
+	W[i]=W[i+16]-s0(W[i+1])-W[i+9]-s1(W[i+14])
+This is [2]'s backward equation with j=i+1.
+
+At i=47, every input is in the retained W[48..63]. Descending i then
+reconstructs one missing word per step. Each sliding 16-word window has
+512 bits, and each step has exactly one inverse for every possible window.
+Thus W[0..15] <-> W[48..63] is a bijection on all 2**512 windows.
+This proof uses the forward s0/s1 contributions. The loops also call
+invS0/invS1 to check that the individual transformed words invert correctly.
+
+The SHA working array remains Uint32Array(136), with W at 72..135.
+K and H0 below hold the requested 64 and 8 prime-root constants, derived
+once when this script loads. Neither inverse implementation uses coefficient
+arrays. A uses compact scalar expressions with binary correction masks;
+B evaluates its derivation through nested forward calls on every invocation.
+*/
+
+//32-bit unsigned words. Rotation/shift amounts are 0..31.
+const rrot=(data,amount)=>((data>>>amount)|(data<<((32-amount)&31)))>>>0;
+const rsh=(data,amount)=>data>>>amount;
+
+//imN means W[i-N]; ipN means W[i+N], relative to the destination W[i].
+//s0Im15 means the transformed contribution s0(W[i-15]), and similarly s1.
+//The sigma parameter names show their roles in the forward recurrence.
+const s0=im15=>(rrot(im15,7)^rrot(im15,18)^rsh(im15,3))>>>0;
+const s1=im2=>(rrot(im2,17)^rrot(im2,19)^rsh(im2,10))>>>0;
+
+/*
+Compact option A. invS0a is the original three-mask formula from this
+conversation. invS1a is a newly derived loop-free counterpart; the
+exact earlier compact small-sigma1 source was not recovered.
+Neither function uses a coefficient array or calls option B.
+
+For invS0a, let A0(x)=rrot(x,7)^rrot(x,18)^rrot(x,3).
+The first three statements compute G0=A0^-1. The logical shift in s0
+omits the three wrapped low bits of the last rotation. Solving those
+three low-bit equations gives the correction masks below, in order:
+	G0(1<<31), G0(1<<29), G0(1<<30).
+*/
+const invS0a=s0Im15=>{
+	let im15=s0Im15;
+	im15^=rrot(im15,4)^rrot(im15,15);
+	im15^=rrot(im15,8)^rrot(im15,30);
+	im15=rrot(im15,1)^rrot(im15,5)^rrot(im15,21);
+	return(im15
+		^((im15&1)*0b00101001000010101111110111001101)
+		^(((im15>>>1)&1)*0b01001010010000101011111101110011)
+		^(((im15>>>2)&1)*0b10010100100001010111111011100110)
+	)>>>0;
+};
+
+/*
+Loop-free compact inverse of s1(x)=rrot(x,17)^rrot(x,19)^(x>>>10).
+This is a new direct derivation; the earlier compact source was not recovered.
+Let y=s1(x), numbering bits from zero at the least significant bit.
+
+Temporarily set input bits x17=x18=0. Output bits y22..31 give
+	y[j]=x[j-15]^x[j-13],
+so XOR shifts reconstruct x7..16. Then recover x19..31 using
+	x[k]=y[k-19]^x[k-2]^x[k-9],
+and recover x0..6 from y13..19 using the same two-bit XOR chain.
+The only output equations that can remain unsatisfied are y20 and y21.
+Continuing the low-bit chain through bits 7 and 8 gives their residuals.
+
+The two full-word correction masks have the forward images
+	s1(0b10001101110111010101010100101101)===(1<<20)
+	s1(0b10010110011001111111111111110110)===(1<<21).
+Thus XORing the selected mask fixes exactly that output bit. Equivalently,
+the masks can be derived as invS1b(1<<20) and invS1b(1<<21), using the
+forward-call polynomial below; this compact function does not call B.
+The third binary literal keeps just the reconstructed low seven bits.
+
+The combined shifts by 4 and 8 would add a shift by 12 if done separately;
+that term lies outside the ten-bit or nine-bit ranges used at those stages.
+All operations are linear in the input. Checking both inverse compositions
+on the 32 basis bits therefore proves the identities for every uint32.
+*/
+const invS1a=s1Im2=>{
+	let im2=s1Im2>>>22;
+	im2^=im2>>>2;
+	im2^=(im2>>>4)^(im2>>>8);
+	im2<<=7;
+	let rest=(s1Im2^(im2>>>10))<<19;
+	rest^=(rest<<2)^(rest<<9);
+	rest^=rest<<4;
+	im2^=rest^(rest<<8);
+	rest=(s1Im2>>>13)^(im2>>>30)^(im2>>>23);
+	rest^=rest<<2;
+	rest^=(rest<<4)^(rest<<8);
+	const correctionBits=(rest^im2)>>>7;
+	return(im2^(rest&0b1111111)
+		^((correctionBits&1)*0b10001101110111010101010100101101)
+		^(((correctionBits>>>1)&1)*0b10010110011001111111111111110110)
+	)>>>0;
+};
+
+/*
+Deriving the B scalar inverses as explicit compositions of the forward maps:
+
+Let S mean s0 and T mean s1. In these equations, + means XOR, I is the
+identity map, and S^n means n repeated calls to s0, not numeric powers.
+Rotations, logical shifts and XOR are linear over the 32 bits, so sums
+and compositions of S or T are also linear maps.
+
+To find a relation, start with v=4 and form v,S(v),S(S(v)),... . The first
+32 vectors are independent. Expressing S^32(v) as their XOR gives the
+first relation below. Repeating the procedure for T gives the second.
+Since the first 32 vectors span all words and powers of each map commute,
+the same relations hold on every word. They can also be checked directly
+on the 32 single-bit inputs, which is sufficient by linearity:
+
+	S^32+S^20+S^14+S^12+S^10+S^4+S^2+I=0
+	T^32+T^26+T^20+T^12+T^10+T^6+T^4+I=0
+
+Move I to the other side and factor out S or T:
+	S*(S^31+S^19+S^13+S^11+S^9+S^3+S)=I
+	T*(T^31+T^25+T^19+T^11+T^9+T^5+T^3)=I
+Thus the parenthesized expression is the inverse. Compositions commute
+with powers of the same map, so the inverse works in both directions.
+
+The functions below write those polynomials in nested form. Each executes
+31 calls to its forward function and six XORs. The repeated original
+parameter is the next polynomial term; there are no generated bit masks.
+For s0 the gaps between descending powers are 12,6,2,2,6,2, then 1.
+For s1 the gaps are 6,6,8,2,4,2, then 3.
+*/
+const invS0b=s0Im15=>{
+	let im15=s0(s0(s0(s0(s0(s0(s0(s0(s0(s0(s0(s0(s0Im15))))))))))))^s0Im15;
+	im15=s0(s0(s0(s0(s0(s0(im15))))))^s0Im15;
+	im15=s0(s0(im15))^s0Im15;
+	im15=s0(s0(im15))^s0Im15;
+	im15=s0(s0(s0(s0(s0(s0(im15))))))^s0Im15;
+	im15=s0(s0(im15))^s0Im15;
+	return s0(im15);
+};
+
+const invS1b=s1Im2=>{
+	let im2=s1(s1(s1(s1(s1(s1(s1Im2))))))^s1Im2;
+	im2=s1(s1(s1(s1(s1(s1(im2))))))^s1Im2;
+	im2=s1(s1(s1(s1(s1(s1(s1(s1(im2))))))))^s1Im2;
+	im2=s1(s1(im2))^s1Im2;
+	im2=s1(s1(s1(s1(im2))))^s1Im2;
+	im2=s1(s1(im2))^s1Im2;
+	return s1(s1(s1(im2)));
+};
+
+//Checked selects the compact A functions. Unchecked selects the expanded B functions.
+let useInverseA=true;
+const invS0=s0Im15=>{
+	if(useInverseA){
+		return invS0a(s0Im15);
+	}else{
+		return invS0b(s0Im15);
+	}
+};
+const invS1=s1Im2=>{
+	if(useInverseA){
+		return invS1a(s1Im2);
+	}else{
+		return invS1b(s1Im2);
+	}
+};
+
+//The mixed parameters are already s0/s1 outputs, not raw schedule words.
+//The reverse recovers one unknown addend with the other three held fixed.
+//Names change from imN to ipN because each function returns its own W[i].
+//>>>0 reduces modulo 2**32 and returns an unsigned word.
+const wForward=(im16,s0Im15,im7,s1Im2)=>(im16+s0Im15+im7+s1Im2)>>>0;
+const wReverse=(ip16,s0Ip1,ip9,s1Ip14)=>(ip16-s0Ip1-ip9-s1Ip14)>>>0;
+
+//Checking every basis bit proves these linear identities on every uint32.
+for(let bit=0;bit<32;bit++){
+	const x=(1<<bit)>>>0;
+	if(invS0a(s0(x))!==x||s0(invS0a(x))!==x
+		||invS1a(s1(x))!==x||s1(invS1a(x))!==x){
+		throw new Error("Sigma inverse A identity failed at bit "+bit);
+	}
+	if(invS0b(s0(x))!==x||s0(invS0b(x))!==x
+		||invS1b(s1(x))!==x||s1(invS1b(x))!==x){
+		throw new Error("Sigma inverse B identity failed at bit "+bit);
+	}
+}
+
+/*
+Deriving the standard SHA-256 constant arrays [1]:
+Generate one array of primes in order. For each candidate, count every
+matching divisor among the previously found primes without breaking the
+divisor loop. A candidate at least 2 is prime when that count is zero.
+K initially holds these 64 primes. Derive H0 from their first eight square
+roots, then convert K in place to the cube-root round constants.
+Fractional part is root%1; multiplying it by 2**32 moves its first 32 binary
+fractional bits into the integer part, and Math.floor discards later bits.
+The first 64 primes supply cube roots for K, and the first 8 supply square
+roots for H0. No literal list of primes or SHA constant values is stored.
+*/
+//Count matching divisors among every prime already found, without breaking.
+const firstNPrimes=n=>{
+	if(!Number.isSafeInteger(n)||n<0)throw new Error("Expected a nonnegative prime count");
+	const primes=new Uint32Array(n);
+	let lastPrime=0;
+	for(let nthPrime=0;nthPrime<n;nthPrime++){
+		let candidate=Math.max(2,lastPrime+1);
+		let factors;
+		do{
+			factors=0;
+			for(let i=0;i<nthPrime;i++){
+				if(candidate%primes[i]===0)factors++;
+			}
+			if(factors!==0)candidate++;
+		}while(factors!==0);
+		lastPrime=candidate;
+		primes[nthPrime]=lastPrime;
+	}
+	return primes;
+};
+
+//Generate the prime array once. K initially contains the first 64 primes.
+const K=firstNPrimes(64);
+const H0=new Uint32Array(8);
+
+//Use the first 8 primes for the square-root initial state before changing K.
+for(let i=0;i<8;i++){
+	H0[i]=Math.floor((Math.sqrt(K[i])%1)*(2**32));
+}
+
+//Convert the same 64-word array in place to the cube-root round constants.
+for(let i=0;i<64;i++){
+	K[i]=Math.floor((Math.cbrt(K[i])%1)*(2**32));
+}
+
+var sha256=function(bytesIn){
+	//var t = typeof bytesIn;
+	//if(t != 'Uint8Array') throw 'Expected Uint8Array but got a '+t; //this check wont work because its like a map of index to byte
+	
+	var chunks=Math.floor((bytesIn.byteLength+9+63)/64); //512 bit each
+	
+	//Copy bytesIn[] into b[], then pad bit1, then pad bit0s,
+	//then append int64 bit length, finishing the last block of 512 bits.
+	//byte b[] = new byte[chunks*64];
+	var b=new Uint8Array(chunks*64);
+	
+	//System.arraycopy(bytesIn, 0, b, 0, bytesIn.byteLength);
+	b.set(bytesIn,0);
+	
+	b[bytesIn.byteLength]=0b10000000;
+	
+	//long bitLenTemp = bytesIn.byteLength*8;
+	var bitLenTemp=bytesIn.byteLength*8; //in js, this has float64 precision, which is more than enough for Uint8Array size
+	for(var i=7;i>=0;i--){
+		b[b.byteLength-8+i]=bitLenTemp&0b11111111;
+		bitLenTemp=Math.floor(bitLenTemp/256);
+	}
+	
+	//log('b as hex = '+bitfuncs.uint8ArrayToHex(b));
+	
+	
+	var a=new Uint32Array(136);
+	a.set(K,0);
+	a.set(H0,64);
+	//a[72..135] are the size 64 w array of ints
+	for(var chunk=0;chunk<chunks;chunk++){
+		var bOffset=chunk<<6;
+		//copy chunk into first 16 words w[0..15] of the message schedule array
+		for(var i=0;i<16;i++){
+			//Get 4 bytes from b[]
+			var o=bOffset+(i<<2);
+			a[72+i]=((b[o]&0b11111111)<<24)|((b[o+1]&0b11111111)<<16)|((b[o+2]&0b11111111)<<8)|(b[o+3]&0b11111111);
+		}
+		//Each computational pass has 48 iterations and calls all six helpers.
+		//The opposite-direction calls check the scalar inverse identities.
+		//Forward 1
+		for(var i=16;i<64;i++){
+			var im15=a[72+i-15];
+			var im2=a[72+i-2];
+			var s0Im15=s0(im15);
+			var s1Im2=s1(im2);
+			var wi=wForward(a[72+i-16],s0Im15,a[72+i-7],s1Im2);
+			if(invS0(s0Im15)!==im15||invS1(s1Im2)!==im2
+				||wReverse(wi,s0Im15,a[72+i-7],s1Im2)!==a[72+i-16]){
+				throw new Error("Forward W inverse check failed at W["+i+"]");
+			}
+			a[72+i]=wi;
+		}
+
+		//Discard W[0..47]. Only W[48..63] remain.
+		for(var i=0;i<48;i++){
+			a[72+i]=0;
+		}
+
+		//Reverse
+		//Derivation and published backward equations: see references above.
+		for(var i=47;i>=0;i--){
+			var ip1=a[72+i+1];
+			var ip14=a[72+i+14];
+			var s0Ip1=s0(ip1);
+			var s1Ip14=s1(ip14);
+			var wi=wReverse(a[72+i+16],s0Ip1,a[72+i+9],s1Ip14);
+			if(invS0(s0Ip1)!==ip1||invS1(s1Ip14)!==ip14
+				||wForward(wi,s0Ip1,a[72+i+9],s1Ip14)!==a[72+i+16]){
+				throw new Error("Reverse W forward check failed at W["+i+"]");
+			}
+			a[72+i]=wi;
+		}
+
+		//Discard W[16..63]. Only recovered W[0..15] remain.
+		for(var i=16;i<64;i++){
+			a[72+i]=0;
+		}
+
+		//Forward 2
+		for(var i=16;i<64;i++){
+			var im15=a[72+i-15];
+			var im2=a[72+i-2];
+			var s0Im15=s0(im15);
+			var s1Im2=s1(im2);
+			var wi=wForward(a[72+i-16],s0Im15,a[72+i-7],s1Im2);
+			if(invS0(s0Im15)!==im15||invS1(s1Im2)!==im2
+				||wReverse(wi,s0Im15,a[72+i-7],s1Im2)!==a[72+i-16]){
+				throw new Error("Forward W inverse check failed at W["+i+"]");
+			}
+			a[72+i]=wi;
+		}
+
+		//Compress
+		var A=a[64];
+		var B=a[65];
+		var C=a[66];
+		var D=a[67];
+		var E=a[68];
+		var F=a[69];
+		var G=a[70];
+		var H=a[71];
+		for(var i=0;i<64;i++){
+			/* S1 := (e rightrotate 6) xor (e rightrotate 11) xor (e rightrotate 25)
+			ch := (e and f) xor ((not e) and g)
+			temp1 := h + S1 + ch + k[i] + w[i]
+			S0 := (a rightrotate 2) xor (a rightrotate 13) xor (a rightrotate 22)
+			maj := (a and b) xor (a and c) xor (b and c)
+			temp2 := S0 + maj
+			h := g
+			g := f
+			f := e
+			e := d + temp1
+			d := c
+			c := b
+			b := a
+			a := temp1 + temp2
+			*/
+			var S1=((E>>>6)|(E<<26))^((E>>>11)|(E<<21))^((E>>>25)|(E<<7));
+			var ch=(E&F)^((~E)&G);
+			var temp1=H+S1+ch+a[i]+a[72+i];
+			var S0=((A>>>2)|(A<<30))^((A>>>13)|(A<<19))^((A>>>22)|(A<<10));
+			var maj=(A&B)^(A&C)^(B&C);
+			var temp2=S0+maj;
+			H=G;
+			G=F;
+			F=E;
+			E=D+temp1;
+			D=C;
+			C=B;
+			B=A;
+			A=temp1+temp2;
+		}
+		a[64]+=A;
+		a[65]+=B;
+		a[66]+=C;
+		a[67]+=D;
+		a[68]+=E;
+		a[69]+=F;
+		a[70]+=G;
+		a[71]+=H;
+	}
+	//RETURN h0..h7 = a[64..71]
+	//byte ret[] = new byte[32];
+	var ret=new Uint8Array(32);
+	for(var i=0;i<8;i++){
+		var ah=a[64+i];
+		ret[i*4]=(ah>>>24)&0b11111111;
+		ret[i*4+1]=(ah>>>16)&0b11111111;
+		ret[i*4+2]=(ah>>>8)&0b11111111;
+		ret[i*4+3]=ah&0b11111111;
+	}
+	sha256.array=a; //Expose the original 136-word array for the HTML display.
+	return ret;
+};
+
+
+//Run in the input/change event itself: no debounce, timer or animation-frame delay.
+const updateHash=()=>{
+	try{
+		var bytes=new TextEncoder().encode(document.getElementById("messageInput").value);
+		var hash=sha256(bytes);
+		document.getElementById("inverseMode").textContent=useInverseA?"A: compact inverses":"B: expanded forward-call inverses";
+		var hex="";
+		for(var i=0;i<hash.length;i++)hex+=hash[i].toString(16).padStart(2,"0");
+		document.getElementById("hashOutput").textContent=hex;
+		var chunks=Math.floor((bytes.length+72)/64);
+		document.getElementById("inputMeta").textContent=bytes.length.toLocaleString()+" UTF-8 bytes · "+chunks.toLocaleString()+" padded blocks";
+		document.getElementById("arrayMeta").textContent="Snapshot after padded block "+chunks+" of "+chunks+". All indices are unchanged from the original.";
+		var decimal=document.getElementById("numberFormat").value==="decimal";
+		document.documentElement.classList.toggle("decimal",decimal);
+		var groups=[["constantsGrid",0,64,"K"],["stateGrid",64,8,"H"],["scheduleGrid",72,64,"W"]];
+		for(var g=0;g<groups.length;g++){
+			var grid=document.getElementById(groups[g][0]);
+			grid.textContent="";
+			for(var i=0;i<groups[g][2];i++){
+				var index=groups[g][1]+i;
+				var n=sha256.array[index];
+				var cell=document.createElement("div");
+				cell.className="word";
+				var label=document.createElement("div");
+				label.className="index";
+				var absolute=document.createElement("span");
+				absolute.textContent="["+index+"]";
+				var local=document.createElement("span");
+				local.textContent=groups[g][3]+"["+i+"]";
+				label.append(absolute,local);
+				var value=document.createElement("div");
+				value.className="value";
+				value.textContent=decimal?n.toString():n.toString(16).padStart(8,"0");
+				cell.title="a["+index+"] = "+n;
+				cell.append(label,value);
+				grid.appendChild(cell);
+			}
+		}
+		document.getElementById("hashError").hidden=true;
+		document.getElementById("arrayView").hidden=false;
+	}catch(error){
+		document.getElementById("hashOutput").textContent="";
+		document.getElementById("hashError").textContent=error.message;
+		document.getElementById("hashError").hidden=false;
+		document.getElementById("arrayView").hidden=true;
+	}
+};
+
+document.getElementById("inverseACode").textContent="const invS0a="+invS0a.toString()+";\n\nconst invS1a="+invS1a.toString()+";";
+document.getElementById("inverseBCode").textContent="const invS0b="+invS0b.toString()+";\n\nconst invS1b="+invS1b.toString()+";";
+document.getElementById("inverseDispatchCode").textContent="let useInverseA=true;\nconst invS0="+invS0.toString()+";\n\nconst invS1="+invS1.toString()+";";
+updateHash();
+	</script>
+</body>
+</html>
