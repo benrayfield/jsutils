@@ -1,0 +1,38 @@
+How does Bellsack0731's moving-3d-cross-section thru high-dimensional isosurface-isosurface impulse-physics work?
+
+GPT6.0AstraPro says[[
+Represent each Odo by a continuous scalar field \(F(q,x)\), where \(q\) is its vector of state variables, \(x\) is a 3D position, positive density means inside, and zero density defines its surface. For each potentially colliding pair A and B, generate the same pseudorandom points within the intersection of their conservative bounding spheres, evaluate each field independently, and AND their positive-density bitmasks to identify points inside both volumes. From these shared interior points, try multiple ray directions. Along each direction, independently find the first exit from A and the first exit from B, then take the nearer exit as \(P\), a point on the boundary of the collision volume. Estimate the inward unit normal \(n_P\) from the spatial gradient of whichever field supplied \(P\). Start just inside both volumes at \(P+\varepsilon n_P\), verifying that both densities are positive, and trace along \(n_P\) independently through both fields again. Take the nearer exit as \(Q\), and compute its inward unit normal \(n_Q\) from the field supplying that exit. The segment from \(P\) to \(Q\) passes through the collision volume, and either field may supply either endpoint, including both endpoints. With \(d=(Q-P)/\lVert Q-P\rVert\), score the candidate by \(s=(n_P\cdot d-n_Q\cdot d)/2\), favoring segments whose two inward normals point toward each other along the segment, independently of its length. Ray searches locate inside-to-outside crossings and refine them to a chosen tolerance, with density used as a scalar field rather than assumed to be distance. Reject missing exits, degenerate normals, and boundaries caused solely by clipping the search region. For each retained candidate, freeze its midpoint and line direction, trace both fields in both opposite directions, and add the nearer exit distance on each side to obtain the overlap length \(L\). Perturb each participating state variable \(q_i\) by a small \(h\), updating every occurrence of any shared variable, remeasure that same line’s overlap, and calculate \(g_i=[L(q+h e_i)-L(q)]/h\). This gives one neutral length and one perturbed length per variable, defining a contact gradient in the combined high-dimensional state space. Send these gradients and scores to the CPU, sort all retained contacts globally by descending score, and process them sequentially. For each contact, recompute its current length velocity \(u=\sum_i g_i v_i\) using velocities already changed by earlier impulses. If \(u>0\), the overlap is growing. With inverse masses \(a_i\), restitution \(e\), and \(K=\sum_i a_i g_i^2>0\), apply \(v_i\leftarrow v_i-(1+e)u\,a_i g_i/K\), reversing growth along that contact gradient. The key discovery is that **shared interior samples expose the collision volume, normal-guided rays turn it into measurable interior segments, and the state-space gradient of each segment’s length tells the impulse how to move and reshape both Odos.**
+]]
+
+I said this earlier in that same conversation, that GPT looked up:
+
+also, find my quote where i last explained how the iso iso physics works. it included sampling by pseudorandom
+
+I found it earlier in this chat. You described it in a few successive messages. Here are your exact words, including the original typos.
+
+### 1. Pseudorandom sampling of the collision volume
+
+> Lets pick points pseudorandomly within sphere intersection. 768 points in 32 floats one bit each  mask is it there. Per thread. Then AND those together. And pick 16 of those that matches to raytrace 16 pseudorandom directions and their opposite... Or something like that. For each direction we d 4 raytraces 2 from each odo. We take nearest in each of 2 opposite directions. Thats the line segment whose length to return
+
+Later, after considering a regular 3D grid with a random offset, you said:
+
+> Diesnt seem sparse enuf. There could be 2 huge bounding spheres.bi dont wanna fill that space. A percent of the overlapping volume is better. Lets stick with pseudorandom sampling in that volume.
+
+### 2. Your last explanation of the normal-guided version
+
+> Explain "3. Interior points, then normal-guided raytracing — current PocketPoints". Is it the one where from point known to be in collision volume we pick random direction, raytrace in both odos, take nearest, compute normal, then raytrace in both, take nearest, which finds 2 contactpoints which may be in same odo or one of each?
+
+Immediately followed by:
+
+> I want to do that bit mod it to find the points that are certainly in collision volume. Then send all those contacts, numvars+1 lengths of em by oerturb, to cpu which does in random order the contact bounces but inly those which have pos lengthvelocity aka the collisionvolume is getting bigger. Or, can we sort the contacts by descending cosinedistancescore so do the best ones first and normally that means the worst gappen less
+
+### 3. Your most complete original explanation of the algorithm
+
+This one was slightly earlier and is probably the best quote for documenting the invention.
+
+> First task should be to find a set of points that are in the collision volume
+>
+> Then try many directions, go outward a ditection until hit collision volume (nearest of 2 isos in that direction. Then compute normalvec there into the collisionvolume. Then raytrace in BOTH to find the nearest wall along that normal. Those 2 points are the contact. It may be between an iso and itself (that is in a collision) or between 2 isos. Pick the best of those by the normalvec on the other side, find 2 normals along this line segment thru collisionvolume, normals at its 2 ends that are on surface of collisionvolilume. Prefer notmals that are parallel to the line segment. Choose the best that way. Ignore length. Choose by cosone distance of the normals with the line segment.
+> Then send it to CPU to fo sequential (in random order) impulse physics bouncing as usual. Thdn raytrace as usual for graphics.
+
+**The newest design combines these ideas** — pseudorandom interior sampling, bitmask intersection, normal-guided double raytracing, cosine alignment scoring, perturbation of the segment length in high-dimensional state space, and globally descending-score sequential CPU impulses.
